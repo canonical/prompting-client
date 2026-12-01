@@ -22,15 +22,15 @@ jobs:
           # Cargo's build directory layout is internal and unstable (it changed
           # in Cargo 1.100), so locate the test binary through Cargo's JSON
           # messages instead of assuming it lives in target/debug/deps/.
-          cargo test --no-run --test integration --message-format=json |
-            jq -r 'select(.reason == "compiler-artifact")
-                   | select(.target.kind | index("test"))
-                   | select(.executable != null)
-                   | .executable' > integration-tests.path
-          FNAME=$(cat integration-tests.path)
+          FNAME=$(
+            cargo test --no-run --test integration --message-format=json |
+              jq -r 'select(.reason == "compiler-artifact")
+                     | select(.target.kind | index("test"))
+                     | select(.executable != null)
+                     | .executable'
+          )
           test -x "$FNAME"
           cp "$FNAME" integration-tests
-          rm integration-tests.path
 
       - uses: actions/upload-artifact@v7
         with:
