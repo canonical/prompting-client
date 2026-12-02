@@ -9,7 +9,7 @@ part 'camera_prompt_data_model.freezed.dart';
 part 'camera_prompt_data_model.g.dart';
 
 @freezed
-class CameraPromptData with _$CameraPromptData {
+abstract class CameraPromptData with _$CameraPromptData {
   factory CameraPromptData({
     required PromptDetailsCamera details,
     CameraPromptError? error,
