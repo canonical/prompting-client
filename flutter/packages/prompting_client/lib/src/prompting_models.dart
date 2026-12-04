@@ -29,7 +29,7 @@ enum HomePermission { read, write, execute }
 enum DevicePermission { access }
 
 @freezed
-class MetaData with _$MetaData {
+abstract class MetaData with _$MetaData {
   factory MetaData({
     required String promptId,
     required String snapName,
@@ -45,7 +45,7 @@ class MetaData with _$MetaData {
 }
 
 @freezed
-class SnapIconData with _$SnapIconData {
+abstract class SnapIconData with _$SnapIconData {
   factory SnapIconData({
     @BytesConverter() required Uint8List bytes,
     required String mimeType,
@@ -74,7 +74,7 @@ class BytesConverter implements JsonConverter<Uint8List, String> {
 }
 
 @freezed
-class PatternOption with _$PatternOption {
+abstract class PatternOption with _$PatternOption {
   factory PatternOption({
     required HomePatternType homePatternType,
     required String pathPattern,

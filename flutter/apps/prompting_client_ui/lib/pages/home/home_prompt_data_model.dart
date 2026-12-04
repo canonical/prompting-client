@@ -9,7 +9,7 @@ part 'home_prompt_data_model.freezed.dart';
 part 'home_prompt_data_model.g.dart';
 
 @freezed
-class HomePromptData with _$HomePromptData {
+abstract class HomePromptData with _$HomePromptData {
   factory HomePromptData({
     required PromptDetailsHome details,
     required Set<HomePermission> permissions,

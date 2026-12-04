@@ -9,7 +9,7 @@ part 'microphone_prompt_data_model.freezed.dart';
 part 'microphone_prompt_data_model.g.dart';
 
 @freezed
-class MicrophonePromptData with _$MicrophonePromptData {
+abstract class MicrophonePromptData with _$MicrophonePromptData {
   factory MicrophonePromptData({
     required PromptDetailsMicrophone details,
     MicrophonePromptError? error,

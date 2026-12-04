@@ -16,15 +16,21 @@ jobs:
       - name: compile
         working-directory: ./prompting-client
         run: |
+          set -o pipefail
           sudo apt-get -y update
           sudo apt-get -y install protobuf-compiler
-          cargo test --no-run
+          # Cargo's build directory layout is internal and unstable (it changed
+          # in Cargo 1.100), so locate the test binary through Cargo's JSON
+          # messages instead of assuming it lives in target/debug/deps/.
           FNAME=$(
-            ls -ht target/debug/deps/integration* |
-              grep -Ev '\.d' |
-              head -n1
+            cargo test --no-run --test integration --message-format=json |
+              jq -r 'select(.reason == "compiler-artifact")
+                     | select(.target.kind | index("test"))
+                     | select(.executable != null)
+                     | .executable'
           )
-          cp $FNAME integration-tests
+          test -x "$FNAME"
+          cp "$FNAME" integration-tests
 
       - uses: actions/upload-artifact@v7
         with:
