@@ -940,10 +940,10 @@ packages:
     dependency: "direct main"
     description:
       name: ubuntu_localizations
-      sha256: "62c292f5d091f5a471fcff911ae1647aa764d27873a4a7b0e5a93dfbf4c7e00c"
+      sha256: "23d0ff93138989570777976f2025f5871f0604a5705d4f489041c5f7106d79a0"
       url: "https://pub.dev"
     source: hosted
-    version: "0.5.2+4"
+    version: "0.6.0"
   ubuntu_logger:
     dependency: "direct main"
     description:

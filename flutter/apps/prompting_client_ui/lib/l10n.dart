@@ -12,5 +12,5 @@ final List<Locale> supportedLocales = {
 
 const localizationsDelegates = <LocalizationsDelegate<dynamic>>[
   ...AppLocalizations.localizationsDelegates,
-  ...GlobalUbuntuLocalizations.delegates,
+  UbuntuLocalizations.delegate,
 ];
