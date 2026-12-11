@@ -345,15 +345,16 @@ where
 
     async fn wait_for_ui_reply(&mut self, cgroup: &Cgroup) -> Result<()> {
         debug!("waiting for ui reply");
-        let exit_code = self
+        let status = self
             .dialog_processes
             .remove(cgroup)
             .expect("dialog process")
             .wait()
-            .await?
-            .code()
-            .expect("exit code");
-        info!("UI exited with {exit_code}");
+            .await?;
+        match status.code() {
+            Some(exit_code) => info!("UI exited with {exit_code}"),
+            None => warn!("UI exited without an exit code (possibly crashed)"),
+        }
 
         let enriched_prompt = {
             let guard = match self.active_prompts.0.lock() {
@@ -1062,22 +1063,36 @@ mod tests {
         handle.await.expect("worker shuts down");
     }
 
+    #[cfg(unix)]
+    fn crashed_exit_status() -> ExitStatus {
+        use std::os::unix::process::ExitStatusExt;
+
+        // SIGSEGV
+        ExitStatus::from_raw(11)
+    }
+
     #[derive(Debug)]
-    struct StubUi;
+    struct StubUi {
+        status: ExitStatus,
+    }
 
     impl SpawnUi for StubUi {
         type Handle = StubDialogHandle;
         fn spawn(&mut self, _: &[&str]) -> Result<StubDialogHandle> {
-            Ok(StubDialogHandle)
+            Ok(StubDialogHandle {
+                status: self.status,
+            })
         }
     }
 
     #[derive(Debug)]
-    struct StubDialogHandle;
+    struct StubDialogHandle {
+        status: ExitStatus,
+    }
 
     impl DialogHandle for StubDialogHandle {
         async fn wait(&mut self) -> Result<ExitStatus> {
-            Ok(ExitStatus::default())
+            Ok(self.status)
         }
     }
 
@@ -1099,8 +1114,7 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn timeout_waiting_for_reply_denies_once() {
+    async fn assert_denies_once_on_ui_exit(status: ExitStatus) {
         // We need to keep the sender sides of these channels from dropping so that the channels
         // remain open. Without this calls to recv() immediately returns None.
         let (_tx_prompts, rx_prompts) = unbounded_channel();
@@ -1119,7 +1133,7 @@ mod tests {
             pending_prompts,
             dead_prompts: vec![],
             recv_timeout: Duration::from_millis(100),
-            ui: StubUi,
+            ui: StubUi { status },
             client: AckClient::default(),
             running: true,
         };
@@ -1130,7 +1144,12 @@ mod tests {
         unsafe {
             env::set_var("SNAP_REAL_HOME", "/home/ubuntu");
         }
-        w.step().await.unwrap();
+        w.step().await.expect("step should not panic");
+
+        assert!(
+            w.active_prompts.get(&"cgroup_0".into()).is_none(),
+            "active prompt should be cleared"
+        );
 
         // Strip off the surrounding Arc and Mutex
         let replies_seen = Arc::into_inner(w.client.seen)
@@ -1149,6 +1168,116 @@ mod tests {
                     constraints: HomeReplyConstraints::default(),
                 })
             )]
+        );
+    }
+
+    #[tokio::test]
+    async fn timeout_waiting_for_reply_denies_once() {
+        assert_denies_once_on_ui_exit(ExitStatus::default()).await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn crashed_ui_denies_once() {
+        // Simulate the UI being terminated by SIGSEGV, which means the process exits without an
+        // exit code.
+        let status = crashed_exit_status();
+        assert_eq!(status.code(), None);
+
+        assert_denies_once_on_ui_exit(status).await;
+    }
+
+    #[cfg(unix)]
+    #[derive(Debug)]
+    struct CrashingReplyUi {
+        tx_actioned: UnboundedSender<ActionedPrompt>,
+        reply_delay: Duration,
+    }
+
+    #[cfg(unix)]
+    impl SpawnUi for CrashingReplyUi {
+        type Handle = CrashingReplyDialogHandle;
+        fn spawn(&mut self, _: &[&str]) -> Result<CrashingReplyDialogHandle> {
+            Ok(CrashingReplyDialogHandle {
+                status: crashed_exit_status(),
+                tx_actioned: self.tx_actioned.clone(),
+                reply_delay: self.reply_delay,
+                reply_scheduled: false,
+            })
+        }
+    }
+
+    #[cfg(unix)]
+    #[derive(Debug)]
+    struct CrashingReplyDialogHandle {
+        status: ExitStatus,
+        tx_actioned: UnboundedSender<ActionedPrompt>,
+        reply_delay: Duration,
+        reply_scheduled: bool,
+    }
+
+    #[cfg(unix)]
+    impl DialogHandle for CrashingReplyDialogHandle {
+        async fn wait(&mut self) -> Result<ExitStatus> {
+            if !self.reply_scheduled {
+                self.reply_scheduled = true;
+                let tx = self.tx_actioned.clone();
+                let delay = self.reply_delay;
+                tokio::spawn(async move {
+                    sleep(delay).await;
+                    let _ = tx.send(ActionedPrompt::Actioned {
+                        id: PromptId("1".to_string()),
+                        others: Vec::new(),
+                    });
+                });
+            }
+
+            Ok(self.status)
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn crashed_ui_with_in_flight_reply_is_not_denied() {
+        let (_tx_prompts, rx_prompts) = unbounded_channel();
+        let (tx_actioned_prompts, rx_actioned_prompts) = unbounded_channel();
+        let active_prompts = RefActivePrompts::new(HashMap::new());
+        let pending_prompts = HashMap::from([(
+            "cgroup_0".into(),
+            vec![enriched_prompt("1", "cgroup_0")].into(),
+        )]);
+
+        let mut w = Worker {
+            rx_prompts,
+            rx_actioned_prompts,
+            active_prompts,
+            dialog_processes: HashMap::new(),
+            pending_prompts,
+            dead_prompts: vec![],
+            recv_timeout: Duration::from_millis(100),
+            ui: CrashingReplyUi {
+                tx_actioned: tx_actioned_prompts,
+                reply_delay: Duration::from_millis(20),
+            },
+            client: AckClient::default(),
+            running: true,
+        };
+
+        // We need this env var set to be able to generate the appropriate UI options
+        // for the home interface
+        // SAFETY: this is called in a single-threaded test
+        unsafe {
+            env::set_var("SNAP_REAL_HOME", "/home/ubuntu");
+        }
+        w.step().await.expect("step should not panic");
+
+        assert!(
+            w.active_prompts.get(&"cgroup_0".into()).is_none(),
+            "active prompt should be cleared"
+        );
+        assert!(
+            w.client.seen.lock().unwrap().is_empty(),
+            "a reply arriving after the UI exits should not be overridden with deny once"
         );
     }
 
