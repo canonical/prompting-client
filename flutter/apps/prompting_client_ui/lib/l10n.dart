@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:prompting_client_ui/l10n/app_localizations.dart';
+import 'package:prompting_client_ui/ubuntu_flutter_localizations.dart';
 import 'package:ubuntu_localizations/ubuntu_localizations.dart';
 
 export 'package:prompting_client_ui/l10n/app_localizations.dart';
@@ -11,6 +12,7 @@ final List<Locale> supportedLocales = {
 }.toList();
 
 const localizationsDelegates = <LocalizationsDelegate<dynamic>>[
+  ...ubuntuFlutterLocalizationsDelegates,
   ...AppLocalizations.localizationsDelegates,
-  ...GlobalUbuntuLocalizations.delegates,
+  UbuntuLocalizations.delegate,
 ];
