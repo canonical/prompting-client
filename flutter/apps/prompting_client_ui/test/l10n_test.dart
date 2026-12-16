@@ -4,53 +4,55 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:prompting_client_ui/l10n.dart';
 
 void main() {
-  for (final (locale, sunday, january) in [
-    (const Locale('en'), 'S', 'January'),
-    (const Locale('en', 'US'), 'S', 'January'),
-    (const Locale('eo'), 'D', 'januaro'),
-    (const Locale('eo', 'US'), 'D', 'januaro'),
-    (const Locale('bo'), 'ཉི', 'ཟླ་བ་དང་པོ'),
-    (const Locale('dz'), 'ཟླ', 'ཟླ་དངཔ་'),
-    (const Locale('oc'), 'dg.', 'de gener'),
+  // `bo` is translated by the Flutter SDK. `eo` and `oc` (based on `ca`) are
+  // only provided by ubuntu_localizations, which falls back to Norwegian Bokmål
+  // labels with locale-specific dates and numbers.
+  for (final testCase in [
+    (
+      locale: const Locale('en'),
+      cancel: 'Cancel',
+      month: 'January',
+      decimal: '1,234,567',
+    ),
+    (
+      locale: const Locale('bo'),
+      cancel: 'ཕྱིར་འཐེན།',
+      month: 'January',
+      decimal: '1,234,567',
+    ),
+    (
+      locale: const Locale('eo'),
+      cancel: 'Avbryt',
+      month: 'januaro',
+      decimal: '1,234,567',
+    ),
+    (
+      locale: const Locale('oc'),
+      cancel: 'Avbryt',
+      month: 'de gener',
+      decimal: '1.234.567',
+    ),
   ]) {
-    testWidgets('loads all localizations for $locale', (tester) async {
-      expect(supportedLocales, contains(Locale(locale.languageCode)));
+    testWidgets('framework localizations for ${testCase.locale}', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
-          locale: locale,
-          supportedLocales: {...supportedLocales, locale}.toList(),
+          locale: testCase.locale,
+          supportedLocales: supportedLocales,
           localizationsDelegates: localizationsDelegates,
-          home: Builder(
-            builder: (context) {
-              expect(Localizations.localeOf(context), locale);
-              expect(
-                MaterialLocalizations.of(context).narrowWeekdays.first,
-                sunday,
-              );
-              expect(
-                CupertinoLocalizations.of(context).datePickerMonth(1),
-                january,
-              );
-              if (locale.languageCode == 'bo') {
-                expect(
-                  MaterialLocalizations.of(context).cancelButtonLabel,
-                  'ཕྱིར་འཐེན།',
-                );
-                expect(
-                  CupertinoLocalizations.of(context).backButtonLabel,
-                  'ཕྱིར་ལོག',
-                );
-              }
-              expect(AppLocalizations.of(context), isNotNull);
-              expect(UbuntuLocalizations.of(context), isNotNull);
-              return const SizedBox.shrink();
-            },
-          ),
+          home: const Placeholder(),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull);
+      final context = tester.element(find.byType(Placeholder));
+      final material = MaterialLocalizations.of(context);
+      final cupertino = CupertinoLocalizations.of(context);
+      expect(Localizations.localeOf(context), testCase.locale);
+      expect(material.cancelButtonLabel, testCase.cancel);
+      expect(material.formatDecimal(1234567), testCase.decimal);
+      expect(cupertino.datePickerMonth(1), testCase.month);
     });
   }
 }

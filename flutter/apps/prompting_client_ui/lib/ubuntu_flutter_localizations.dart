@@ -1,81 +1,75 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:intl/date_symbol_data_custom.dart' as intl_custom;
-import 'package:intl/date_symbol_data_local.dart' as intl_local;
-import 'package:intl/date_symbols.dart';
-import 'package:intl/date_time_patterns.dart' as intl_patterns;
 import 'package:intl/intl.dart';
-// Ubuntu 0.6.0 exposes only standalone UI delegates. Reuse their locale data
-// while constructing localizations for Flutter's framework widget types.
+// ubuntu_localizations >=0.6.0 only provides its extra Material/Cupertino
+// languages for the standalone material_ui/cupertino_ui types, which Flutter
+// SDK widgets (and yaru) don't look up. Reuse its locale data to build the SDK
+// types until the app migrates to material_ui/cupertino_ui.
 // ignore: implementation_imports
 import 'package:ubuntu_localizations/src/flutter/flutter_localizations.dart'
     as ubuntu;
-import 'package:ubuntu_localizations/ubuntu_localizations.dart';
 
+/// Material and Cupertino localizations for the languages supported by
+/// ubuntu_localizations but not by the Flutter SDK.
 const ubuntuFlutterLocalizationsDelegates = <LocalizationsDelegate<dynamic>>[
-  _UbuntuMaterialLocalizationsDelegate(),
-  _UbuntuCupertinoLocalizationsDelegate(),
+  _SupplementalLocalizationsDelegate<MaterialLocalizations>(
+    GlobalMaterialLocalizations.delegate,
+    ubuntu.FlutterMaterialLocalizations.delegates,
+    _materialLocalizations,
+  ),
+  _SupplementalLocalizationsDelegate<CupertinoLocalizations>(
+    GlobalCupertinoLocalizations.delegate,
+    ubuntu.FlutterCupertinoLocalizations.delegates,
+    _cupertinoLocalizations,
+  ),
 ];
 
-final _supplementalDelegates = GlobalUbuntuLocalizations.delegates
-    .whereType<ubuntu.FlutterLocalizationsDelegate<dynamic>>();
+class _SupplementalLocalizationsDelegate<T> extends LocalizationsDelegate<T> {
+  const _SupplementalLocalizationsDelegate(
+    this._sdkDelegate,
+    this._ubuntuDelegates,
+    this._create,
+  );
 
-bool _isSupported(Locale locale) =>
-    _supplementalDelegates.any((delegate) => delegate.isSupported(locale));
+  final LocalizationsDelegate<T> _sdkDelegate;
+  final List<LocalizationsDelegate<dynamic>> _ubuntuDelegates;
+  final T Function(String localeName, String numberLocaleName) _create;
 
-Future<({String localeName, String numberLocaleName})> _loadLocale(
-  Locale locale,
-) async {
-  final delegate = _supplementalDelegates.firstWhere(
-    (delegate) => delegate.isSupported(locale),
-  );
-  final localeName = Intl.canonicalizedLocale(locale.toString());
-  final baseLocaleName = delegate.baseLocaleName ?? localeName;
-  await intl_local.initializeDateFormatting();
-  final symbols = delegate.dateTimeSymbols ??
-      intl_local.dateTimeSymbolMap()[baseLocaleName] as DateSymbols;
-  intl_custom.initializeDateFormattingCustom(
-    locale: localeName,
-    symbols: DateSymbols.deserializeFromMap(
-      symbols.serializeToMap()..['NAME'] = localeName,
-    ),
-    patterns: delegate.dateTimePatterns ??
-        intl_patterns.dateTimePatternMap()[baseLocaleName],
-  );
-  return (
-    localeName: localeName,
-    numberLocaleName: delegate.baseLocaleName ?? 'en_US',
-  );
+  ubuntu.FlutterLocalizationsDelegate<dynamic>? _ubuntuDelegateFor(
+    Locale locale,
+  ) =>
+      _ubuntuDelegates
+          .whereType<ubuntu.FlutterLocalizationsDelegate<dynamic>>()
+          .firstWhereOrNull((delegate) => delegate.isSupported(locale));
+
+  @override
+  bool isSupported(Locale locale) =>
+      !_sdkDelegate.isSupported(locale) && _ubuntuDelegateFor(locale) != null;
+
+  @override
+  Future<T> load(Locale locale) async {
+    final ubuntuDelegate = _ubuntuDelegateFor(locale)!;
+    // Registers Ubuntu's date symbols and patterns for the locale with intl.
+    await ubuntuDelegate.load(locale);
+    return _create(
+      Intl.canonicalizedLocale(locale.toString()),
+      ubuntuDelegate.baseLocaleName ?? 'en_US',
+    );
+  }
+
+  @override
+  bool shouldReload(_SupplementalLocalizationsDelegate<T> old) => false;
 }
 
-class _UbuntuMaterialLocalizationsDelegate
-    extends LocalizationsDelegate<MaterialLocalizations> {
-  const _UbuntuMaterialLocalizationsDelegate();
-
-  @override
-  bool isSupported(Locale locale) => _isSupported(locale);
-
-  @override
-  Future<MaterialLocalizations> load(Locale locale) async {
-    final (:localeName, :numberLocaleName) = await _loadLocale(locale);
-    if (GlobalMaterialLocalizations.delegate.isSupported(locale)) {
-      return getMaterialTranslation(
-        locale,
-        DateFormat.y(localeName),
-        DateFormat.yMd(localeName),
-        DateFormat.yMMMd(localeName),
-        DateFormat.MMMEd(localeName),
-        DateFormat.yMMMMEEEEd(localeName),
-        DateFormat.yMMMM(localeName),
-        DateFormat.MMMd(localeName),
-        NumberFormat.decimalPattern(numberLocaleName),
-        NumberFormat('00', numberLocaleName),
-      )!;
-    }
-
-    // Match Ubuntu's supplemental fallback, but use Flutter's framework class.
-    return MaterialLocalizationNb(
+// Same fallback as ubuntu_localizations: Norwegian Bokmål labels with
+// locale-specific date formats.
+MaterialLocalizations _materialLocalizations(
+  String localeName,
+  String numberLocaleName,
+) =>
+    MaterialLocalizationNb(
       localeName: localeName,
       fullYearFormat: DateFormat.y(localeName),
       compactDateFormat: DateFormat.yMd(localeName),
@@ -87,38 +81,12 @@ class _UbuntuMaterialLocalizationsDelegate
       decimalFormat: NumberFormat.decimalPattern(numberLocaleName),
       twoDigitZeroPaddedFormat: NumberFormat('00', numberLocaleName),
     );
-  }
 
-  @override
-  bool shouldReload(_UbuntuMaterialLocalizationsDelegate old) => false;
-}
-
-class _UbuntuCupertinoLocalizationsDelegate
-    extends LocalizationsDelegate<CupertinoLocalizations> {
-  const _UbuntuCupertinoLocalizationsDelegate();
-
-  @override
-  bool isSupported(Locale locale) => _isSupported(locale);
-
-  @override
-  Future<CupertinoLocalizations> load(Locale locale) async {
-    final (:localeName, :numberLocaleName) = await _loadLocale(locale);
-    if (GlobalCupertinoLocalizations.delegate.isSupported(locale)) {
-      return getCupertinoTranslation(
-        locale,
-        DateFormat.y(localeName),
-        DateFormat.d(localeName),
-        DateFormat.EEEE(localeName),
-        DateFormat.MMMEd(localeName),
-        DateFormat('HH', localeName),
-        DateFormat.m(localeName),
-        DateFormat('mm', localeName),
-        DateFormat.s(localeName),
-        NumberFormat.decimalPattern(numberLocaleName),
-      )!;
-    }
-
-    return CupertinoLocalizationNb(
+CupertinoLocalizations _cupertinoLocalizations(
+  String localeName,
+  String numberLocaleName,
+) =>
+    CupertinoLocalizationNb(
       localeName: localeName,
       fullYearFormat: DateFormat.y(localeName),
       dayFormat: DateFormat.d(localeName),
@@ -130,8 +98,3 @@ class _UbuntuCupertinoLocalizationsDelegate
       decimalFormat: NumberFormat.decimalPattern(numberLocaleName),
       weekdayFormat: DateFormat.EEEE(localeName),
     );
-  }
-
-  @override
-  bool shouldReload(_UbuntuCupertinoLocalizationsDelegate old) => false;
-}

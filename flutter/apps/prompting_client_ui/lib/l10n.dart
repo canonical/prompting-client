@@ -12,7 +12,7 @@ final List<Locale> supportedLocales = {
 }.toList();
 
 const localizationsDelegates = <LocalizationsDelegate<dynamic>>[
-  ...ubuntuFlutterLocalizationsDelegates,
   ...AppLocalizations.localizationsDelegates,
   UbuntuLocalizations.delegate,
+  ...ubuntuFlutterLocalizationsDelegates,
 ];
